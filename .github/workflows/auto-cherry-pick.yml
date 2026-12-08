@@ -10,7 +10,7 @@ permissions:
 
 env:
   UPSTREAM_REPO: "https://github.com/vaultwarden/vw_web_builds.git"
-  COMMIT_SHA: "fa80c792d0485c4d11e0cce2937ca987a4bfb02f"
+  COMMIT_SHA: "95dfe72d84cff6edf45de78046e91ffe58381d46"
   BRANCH_PREFIX: "v"
   MAX_AGE_DAYS: 7
 
