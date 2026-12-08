@@ -1,0 +1,64 @@
+name: Auto Sync Vaultwarden Web & Cherry-Pick
+
+on:
+  schedule:
+    # Tự động kiểm tra mỗi 30 phút
+    - cron: '*/30 * * * *'
+  workflow_dispatch: # Cho phép chạy thủ công trên tab Actions
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_REPO: "https://github.com/vaultwarden/vw_web_builds.git"
+  COMMIT_SHA: "fa80c792d0485c4d11e0cce2937ca987a4bfb02f"
+  BRANCH_PREFIX: "v"
+  MAX_AGE_DAYS: 7 # Chỉ xử lý các branch có commit mới trong 7 ngày gần đây
+
+jobs:
+  sync-and-cherry-pick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo giang/vw_web_builds
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Cấu hình Git user
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Kiểm tra branch mới từ upstream và Cherry-pick
+        run: |
+          git remote add upstream "$UPSTREAM_REPO"
+          git fetch upstream --prune
+          git fetch origin --prune
+
+          # Tính mốc thời gian giới hạn (Unix timestamp)
+          CUTOFF_TIME=$(date -d "${MAX_AGE_DAYS} days ago" +%s)
+
+          # Lấy tên branch và thời gian commit cuối cùng trên upstream
+          git for-each-ref --format='%(refname:short) %(committerdate:unix)' "refs/remotes/upstream/${BRANCH_PREFIX}*" | while read -r full_ref commit_time; do
+            branch="${full_ref#upstream/}"
+
+            # Bỏ qua nếu branch quá cũ
+            if [ "$commit_time" -lt "$CUTOFF_TIME" ]; then
+              continue
+            fi
+
+            # Chỉ tạo mới nếu branch này chưa có trên giang/vw_web_builds
+            if ! git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+              echo "Phát hiện branch mới gần đây: $branch"
+
+              git checkout -b "$branch" "upstream/$branch"
+
+              if git cherry-pick "$COMMIT_SHA"; then
+                git push origin "$branch"
+                echo "Đã tạo branch $branch và cherry-pick thành công!"
+              else
+                echo "Lỗi conflict khi cherry-pick vào $branch. Đã hủy bỏ."
+                git cherry-pick --abort
+              fi
+            fi
+          done
